@@ -1,70 +1,222 @@
 # # from src.loader import load_pdf
+# # from src.block_extractor import extract_blocks
+# # from src.chunker import chunk_blocks
 
 
 # # pdf_path = "data/sample.pdf"
 
+# # print(f"Parsing: {pdf_path}")
+
 # # document = load_pdf(pdf_path)
 
-# # print("Document successfully parsed.")
-# # print(f"Document type: {type(document)}")
+# # print("Document parsed successfully.")
 
-# # print("\n" + "=" * 80)
-# # print("DOCUMENT AS MARKDOWN")
-# # print("=" * 80)
+# # blocks = extract_blocks(document)
 
-# # markdown = document.export_to_markdown()
+# # print(f"Blocks extracted: {len(blocks)}")
 
-# # print(markdown)
+# # chunks = chunk_blocks(blocks)
+
+# # print(f"Chunks created: {len(chunks)}")
+
+# # for chunk in chunks[:20]:
+# #     print("\n" + "=" * 80)
+
+# #     print(f"Chunk ID: {chunk['chunk_id']}")
+# #     print(f"Tokens: {chunk['token_count']}")
+# #     print(
+# #         f"Pages: "
+# #         f"{chunk['page_start']} - {chunk['page_end']}"
+# #     )
+
+# #     print(
+# #         f"Source blocks: "
+# #         f"{chunk['source_block_ids']}"
+# #     )
+
+# #     print("Heading path:")
+
+# #     for heading in chunk["heading_path"]:
+# #         print(f"  > {heading}")
+
+# #     print("\nText:")
+# #     print(chunk["text"][:1500])
 
 # from src.loader import load_pdf
+# from src.block_extractor import extract_blocks
+# from src.chunker import (
+#     chunk_blocks,
+#     MAX_CHUNK_TOKENS,
+# )
 
 
 # pdf_path = "data/sample.pdf"
 
+# print(f"Parsing: {pdf_path}")
+
 # document = load_pdf(pdf_path)
 
 # print("Document parsed successfully.")
-# print(f"Document type: {type(document)}")
 
-# print("\n" + "=" * 80)
-# print("DOCUMENT ITEMS")
-# print("=" * 80)
+# blocks = extract_blocks(document)
 
-# for item, level in document.iterate_items():
-#     print(f"\nLEVEL: {level}")
-#     print(f"TYPE: {type(item).__name__}")
+# print(
+#     f"Blocks extracted: {len(blocks)}"
+# )
 
-#     if hasattr(item, "label"):
-#         print(f"LABEL: {item.label}")
+# chunks = chunk_blocks(blocks)
 
-#     if hasattr(item, "text"):
-#         print(f"TEXT: {item.text[:300]}")
+# print(
+#     f"Chunks created: {len(chunks)}"
+# )
 
-#     if hasattr(item, "prov") and item.prov:
-#         # print(f"PROVENANCE: {item.prov}")
+
+# token_counts = [
+#     chunk["token_count"]
+#     for chunk in chunks
+# ]
+
+# print("\nCHUNK STATISTICS")
+# print("-" * 40)
+
+# print(
+#     f"Total chunks: {len(chunks)}"
+# )
+
+# print(
+#     f"Smallest chunk: "
+#     f"{min(token_counts)} tokens"
+# )
+
+# print(
+#     f"Largest chunk: "
+#     f"{max(token_counts)} tokens"
+# )
+
+# print(
+#     f"Average chunk: "
+#     f"{sum(token_counts) / len(token_counts):.1f} tokens"
+# )
+
+# oversized = [
+#     chunk
+#     for chunk in chunks
+#     if chunk["token_count"]
+#     > MAX_CHUNK_TOKENS
+# ]
+
+# print(
+#     f"Chunks over max limit: "
+#     f"{len(oversized)}"
+# )
+
+
+# for chunk in chunks[:20]:
+
+#     print(
+#         "\n" + "=" * 80
+#     )
+
+#     print(
+#         f"Chunk ID: "
+#         f"{chunk['chunk_id']}"
+#     )
+
+#     print(
+#         f"Tokens: "
+#         f"{chunk['token_count']}"
+#     )
+
+#     print(
+#         f"Pages: "
+#         f"{chunk['page_start']} - "
+#         f"{chunk['page_end']}"
+#     )
+
+#     print(
+#         f"Source blocks: "
+#         f"{chunk['source_block_ids']}"
+#     )
+
+#     print("Heading path:")
+
+#     for heading in (
+#         chunk["heading_path"]
+#     ):
+#         print(
+#             f"  > {heading}"
+#         )
+
+#     print("\nText:")
+
+#     print(
+#         chunk["text"][:1500]
+#     )
+
 
 from src.loader import load_pdf
 from src.block_extractor import extract_blocks
+from src.chunker import chunk_blocks
+from src.embeddings import (
+    embed_texts,
+    get_embedding_dimension,
+)
+from src.vector_store import (
+    create_collection,
+    store_chunks,
+)
 
 
-pdf_path = "data/sample.pdf"
+PDF_PATH = "data/sample.pdf"
 
-document = load_pdf(pdf_path)
 
-blocks = extract_blocks(document)
+def main():
+    try:
+        print(f"Parsing: {PDF_PATH}")
 
-print(f"Blocks extracted: {len(blocks)}")
+        document = load_pdf(PDF_PATH)
 
-for block in blocks[:30]:
-    print("=" * 80)
+        print("Document parsed.")
 
-    print(f"Block ID: {block['block_id']}")
-    print(f"Type: {block['block_type']}")
-    print(f"Page: {block['page_start']}")
+        blocks = extract_blocks(document)
+        print(f"Blocks extracted: {len(blocks)}")
 
-    print("Heading path:")
-    for heading in block["heading_path"]:
-        print(f"  - {heading}")
+        chunks = chunk_blocks(blocks)
+        print(f"Chunks created: {len(chunks)}")
 
-    print("Text:")
-    print(block["text"])
+        texts = [
+            chunk["text"]
+            for chunk in chunks
+        ]
+
+        print("\nGenerating embeddings...")
+
+        embeddings = embed_texts(texts)
+
+        dimension = get_embedding_dimension()
+
+        print(f"Embedding dimension: {dimension}")
+        print(f"Embeddings created: {len(embeddings)}")
+
+        print("\nCreating Qdrant collection...")
+
+        create_collection(
+            vector_size=dimension,
+            recreate=True,
+        )
+
+        print("Storing chunks in Qdrant...")
+
+        store_chunks(
+            chunks,
+            embeddings,
+        )
+
+        print("\nIngestion complete.")
+
+    finally:
+        close_client()
+
+
+if __name__ == "__main__":
+    main()
